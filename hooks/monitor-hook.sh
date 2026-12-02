@@ -63,6 +63,8 @@ line=$(printf '%s' "$input" | "$jq" -c --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     # The verifier report ending (the app matches its own failure pattern from Settings against it).
     last_message: (if $report
       then (.last_assistant_message // "" | tostring | .[-2000:]) else null end),
+    # Why Claude Code wants you: permission_prompt, idle_prompt, elicitation_dialog, auth_success.
+    notification_type: (if .hook_event_name == "Notification" then (.notification_type // null | if type == "string" then . else null end) else null end),
     # Task list, after the call succeeded: TodoWrite sends the whole list; TaskCreate/TaskUpdate one task.
     todos: (if .hook_event_name == "PostToolUse" and .tool_name == "TodoWrite" and (.tool_input.todos | type) == "array"
       then [.tool_input.todos[:100][] | select(type == "object")

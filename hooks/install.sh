@@ -26,7 +26,7 @@ tmp=$(mktemp)
 trap 'rm -f "$tmp"' EXIT
 merge() {
   jq --arg cmd "$hook" --arg perm "$perm" '
-    reduce ("SessionStart","PreToolUse","PostToolUse","Notification","SubagentStop","Stop","SessionEnd") as $e (.;
+    reduce ("SessionStart","UserPromptSubmit","PreToolUse","PostToolUse","Notification","SubagentStop","Stop","SessionEnd") as $e (.;
       if any(.hooks[$e][]?.hooks[]?; .command == $cmd) then .
       else .hooks[$e] += [{hooks: [{type: "command", command: $cmd}]}] end)
     | if any(.hooks.PermissionRequest[]?.hooks[]?; .command == $perm) then .

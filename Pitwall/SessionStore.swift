@@ -28,6 +28,10 @@ struct Session: Identifiable, Equatable {
     var pid: Int32?
     var tty: String?
     var terminalApp: String?
+    /// Why it waits: the Notification's type (permission_prompt, idle_prompt, …), nil if not known.
+    var waitingFor: String?
+    /// When the prompt of the turn in progress was sent (UserPromptSubmit); nil once it stops.
+    var turnStartedAt: Date?
 
     var status: SessionStatus { verifierFailed ? .failed : activity }
 }
@@ -81,6 +85,9 @@ final class SessionStore {
                 if s.folder != cwd { s.defined = definedAgents(cwd) }
                 s.folder = cwd
             }
+        case "UserPromptSubmit":
+            s.activity = .running
+            s.turnStartedAt = e.timestamp
         case "PostToolUse":
             s.activity = .running
             s.actionRunning = false
@@ -104,11 +111,13 @@ final class SessionStore {
                 s.gate = agent
             }
             if let agent = GateRun.handingBack(e) { s.gateRuns[agent]?.end = e.timestamp }
-        case "Notification":
+        case "Notification" where e.notificationType != "auth_success":
             s.activity = .waiting
+            s.waitingFor = e.notificationType
         case "Stop":
             s.activity = .idle
             s.actionRunning = false
+            s.turnStartedAt = nil
         case "SessionEnd":
             s.isEnded = true
         default:

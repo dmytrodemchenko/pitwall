@@ -110,13 +110,37 @@ final class SessionStoreTests: XCTestCase {
         let dir = tempDir(), log = dir.appending(path: "events.jsonl"), ts = ISO8601DateFormatter().string(from: Date())
         let got = expectation(description: "verifier alert")
         var alerts: [String] = []
-        let monitor = Monitor(dir: dir) { alerts.append($0); if $0.hasSuffix("verifier failed") { got.fulfill() } }
+        let monitor = Monitor(dir: dir) { _ in }
+        monitor.onSessionAlert = { m, _ in alerts.append(m); if m.hasSuffix("verifier failed") { got.fulfill() } }
         append(#"{"timestamp":"\#(ts)","session_id":"s1","cwd":"/x/p","hook_event_name":"PreToolUse","tool_name":"Bash","subagent_type":"verifier"}"# + "\n"
                + #"{"timestamp":"\#(ts)","session_id":"s1","cwd":"/x/p","hook_event_name":"SubagentStop","subagent_type":null,"verdict":"fail","last_message":"VERDICT: FAIL"}"# + "\n",
                to: log)
         wait(for: [got], timeout: 2)
         XCTAssertEqual(alerts, ["p: verifier failed"])
         XCTAssertEqual(monitor.store.sessions["s1"]?.status, .failed)
+    }
+
+    func testWaitingReasonAndTurnStart() {
+        var note = event("Notification", at: t0 + 10)
+        note.notificationType = "permission_prompt"
+        store.apply(event("SessionStart"))
+        store.apply(event("UserPromptSubmit", at: t0 + 2))
+        XCTAssertEqual(s1?.turnStartedAt, t0 + 2)
+        store.apply(event("PreToolUse", tool: "Bash", at: t0 + 5))
+        store.apply(note)
+        XCTAssertEqual(s1?.status, .waiting)
+        XCTAssertEqual(s1?.waitingFor, "permission_prompt")
+        store.apply(event("Stop", at: t0 + 30))
+        XCTAssertNil(s1?.turnStartedAt)
+        note.notificationType = "auth_success"
+        store.apply(note)
+        XCTAssertEqual(s1?.status, .idle) // a login, not a wait
+        store.apply(event("PostToolUse", tool: "Bash", agent: "background", at: t0 + 40)) // after the turn: not a new one
+        XCTAssertNil(s1?.turnStartedAt)
+        store.apply(event("UserPromptSubmit", at: t0 + 60))
+        XCTAssertEqual(s1?.status, .running) // working on the prompt before its first tool call
+        store.apply(event("UserPromptSubmit", at: t0 + 600)) // the last turn was cut off with Esc: no Stop
+        XCTAssertEqual(s1?.turnStartedAt, t0 + 600)
     }
 
     func testVerifierFailureIsStickyUntilPass() {

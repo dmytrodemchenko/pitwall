@@ -64,6 +64,18 @@ big=$(head -c 3000000 /dev/zero | tr '\0' a)
 hook '{"session_id":"s1","hook_event_name":"PreToolUse","tool_name":"TaskOutput","tool_input":{"task_id":"b1"}}'
 [ "$(last .tool_key)" = null ]   # built-in tools: no key (polling a background task isn't a loop)
 
+# Why a session waits
+hook '{"session_id":"s1","hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission to use Bash"}'
+[ "$(last .notification_type)" = permission_prompt ]
+hook '{"session_id":"s1","hook_event_name":"Notification","notification_type":{"not":"text"}}'
+[ "$(last .notification_type)" = null ]
+hook '{"session_id":"s1","hook_event_name":"Stop","notification_type":"x"}'
+[ "$(last .notification_type)" = null ]   # Notification only
+# A turn starts: the time only, never the prompt
+hook '{"session_id":"s1","hook_event_name":"UserPromptSubmit","prompt":"my secret plan"}'
+[ "$(last .hook_event_name)" = UserPromptSubmit ]
+! grep -q 'secret plan' "$log"
+
 # Task lists, from real payloads (PostToolUse only)
 hook '{"session_id":"s1","hook_event_name":"PostToolUse","tool_name":"TodoWrite","tool_input":{"todos":[{"content":"Write tests","status":"in_progress","activeForm":"Writing tests"},{"content":"Ship it","status":"pending"}]}}'
 [ "$(last -c .todos)" = '[{"content":"Write tests","status":"in_progress"},{"content":"Ship it","status":"pending"}]' ]
@@ -111,7 +123,7 @@ s="$HOME/.claude/settings.json"
 [ "$(jq -r .model "$s")" = opus ]
 [ "$(jq '.hooks.Stop | length' "$s")" = 2 ]
 [ "$(jq -r '.hooks.Stop[0].hooks[0].command' "$s")" = "say done" ]
-[ "$(jq '[.hooks[][]] | length' "$s")" = 9 ]   # 7 events + PermissionRequest + 1 existing
+[ "$(jq '[.hooks[][]] | length' "$s")" = 10 ]   # 8 events + PermissionRequest + 1 existing
 [ -x "$HOME/.claude-monitor/monitor-hook.sh" ]
 [ -x "$HOME/.claude-monitor/permission-hook.sh" ]
 [ "$(jq '.hooks.PermissionRequest[0].hooks[0].timeout' "$s")" = 60 ]
@@ -129,12 +141,12 @@ chmod 755 "$HOME/.claude-monitor" && chmod 644 "$log" && echo '{}' > "$HOME/.cla
 mkdir -p "$HOME/dotfiles" && mv "$s" "$HOME/dotfiles/settings.json" && ln -s "$HOME/dotfiles/settings.json" "$s"
 ./install.sh >/dev/null
 [ -L "$s" ]
-[ "$(jq '[.hooks[][]] | length' "$HOME/dotfiles/settings.json")" = 9 ]
+[ "$(jq '[.hooks[][]] | length' "$HOME/dotfiles/settings.json")" = 10 ]
 [ "$(jq -r .model "$s")" = opus ]
 rm "$s" && echo '{}' > "$s"
 ./install.sh >/dev/null
 [ ! -L "$s" ]
-[ "$(jq '[.hooks[][]] | length' "$s")" = 8 ]
+[ "$(jq '[.hooks[][]] | length' "$s")" = 9 ]
 
 # Permission hook: a fake app (nc -lU) answers on a throwaway socket.
 export CLAUDE_MONITOR_SOCKET="$HOME/.claude-monitor/monitor.sock"
@@ -207,7 +219,7 @@ remote() { PITWALL_BASE_URL="file://$rel" PATH="$HOME/openbin:$PATH" sh ../scrip
 remote && remote   # second run = update: same result, no duplicate hooks
 [ -x "$app/Contents/MacOS/Pitwall" ]
 [ -z "$(xattr -p com.apple.quarantine "$app" 2>/dev/null)" ]
-[ "$(jq '[.hooks[][]] | length' "$s")" = 8 ]
+[ "$(jq '[.hooks[][]] | length' "$s")" = 9 ]
 [ -x "$HOME/.claude-monitor/monitor-hook.sh" ]
 [ "$(wc -l < "$HOME/opened" | tr -d ' ')" = 2 ]
 # A wrong checksum aborts before anything changes

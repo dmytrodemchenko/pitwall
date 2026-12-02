@@ -14,6 +14,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     nonisolated static let permissionCategory = "PERMISSION", denyOnlyCategory = "PERMISSION_DENY_ONLY", loopCategory = "LOOP"
     private nonisolated static let allow = "ALLOW", deny = "DENY", stop = "STOP", sessionKey = "session"
     @ObservationIgnored var onStop: (String) -> Void = { _ in }
+    @ObservationIgnored var onOpen: (String) -> Void = { _ in }
     @ObservationIgnored private var pending: [String: PendingPermission] = [:]
 
     override init() {
@@ -42,12 +43,15 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         deliver(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { _ in }
     }
 
-    func loop(_ body: String, session: String) {
+    func loop(_ body: String, session: String) { alert(body, session: session, category: Self.loopCategory) }
+
+    /// About one session: clicking it brings that session's terminal forward.
+    func alert(_ body: String, session: String, category: String = "") {
         let content = UNMutableNotificationContent()
         content.title = "Pitwall"
         content.body = body
         content.sound = .default
-        content.categoryIdentifier = Self.loopCategory
+        content.categoryIdentifier = category
         content.userInfo = [Self.sessionKey: session]
         deliver(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)) { _ in }
     }
@@ -104,8 +108,9 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
 
     nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
         let id = response.notification.request.identifier, action = response.actionIdentifier
-        if action == Self.stop, let session = response.notification.request.content.userInfo[Self.sessionKey] as? String {
-            await MainActor.run { onStop(session) }
+        if let session = response.notification.request.content.userInfo[Self.sessionKey] as? String {
+            if action == Self.stop { await MainActor.run { onStop(session) } }
+            if action == UNNotificationDefaultActionIdentifier { await MainActor.run { onOpen(session) } }
             return
         }
         await MainActor.run {

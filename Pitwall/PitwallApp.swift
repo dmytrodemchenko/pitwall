@@ -131,6 +131,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         monitor.onTranscript = { [weak self] in self?.analytics.ingest(transcript: $0) }
         monitor.onEvents = { [weak self] in self?.analytics.ingestEvents() }
         monitor.onLoop = { notifier.loop($1, session: $0.session) }
+        monitor.onSessionAlert = { notifier.alert($0, session: $1) }
+        monitor.isFrontmost = { app in app != nil && NSWorkspace.shared.frontmostApplication?.bundleIdentifier == app }
+        notifier.onOpen = { [weak self] id in
+            guard let self, let s = monitor.store.sessions[id] else { return }
+            actions.openTerminal(s)
+        }
         notifier.onStop = { [weak self] id in
             guard let self, let s = monitor.store.sessions[id], !s.isEnded else { return }
             actions.stop(s)

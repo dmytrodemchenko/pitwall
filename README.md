@@ -95,8 +95,8 @@ Claude Code ──hooks────────▶ ~/.claude-monitor/events.json
                                                                       └──────▶ local analytics store (30 days)
 ```
 
-- `hooks/monitor-hook.sh` runs on Claude Code hook events (session start and end, tool use, notifications,
-  subagent stop) and appends one JSON line per event. It always exits 0 and never blocks Claude Code.
+- `hooks/monitor-hook.sh` runs on Claude Code hook events (session start and end, prompts, tool use,
+  notifications, subagent stop) and appends one JSON line per event. For a prompt it logs only the time. It always exits 0 and never blocks Claude Code.
 - Pitwall watches the event log for changes, so it updates immediately and does not poll.
 - Tokens and cost come from the transcripts Claude Code already writes, including subagent transcripts.
   Costs are API list prices from a local price table.
@@ -157,7 +157,9 @@ macOS asks for Automation permission the first time Pitwall controls a terminal.
 
 | Notification | When |
 |--------------|------|
-| *storefront needs your input* | A session is waiting for you. |
+| *storefront finished: 14 min, $1.80, 3/5 tasks* | A turn of 2 min or more ends while its terminal isn't in front (Settings > Notifications). |
+| *storefront needs your permission: Running npm test* | A session is waiting for a permission in the terminal. |
+| *storefront is waiting for your reply* | A session has been waiting for your next message for a minute (not after a "finished" notification). |
 | *storefront: allow Bash?* | Claude Code asks for a permission. Allow and Deny buttons. |
 | *storefront: verifier failed* | The verifier subagent reports a failure. |
 | *storefront: developer is looping, $3.20 in 10 min* | An agent repeats itself without progress. Stop button. |
@@ -165,6 +167,8 @@ macOS asks for Automation permission the first time Pitwall controls a terminal.
 | *storefront and api are both editing cart.ts* | Two sessions edit the same file within 30 minutes. |
 | *storefront: context 87% full* | The context window passes the alert threshold. |
 | Budget | You reach 80% and 100% of the daily budget, or 80% of the 5-hour token limit. |
+
+Click a notification about a session to bring its terminal to the front.
 
 Set the notification style to **Alerts** in System Settings > Notifications > Pitwall to keep the buttons on
 screen until you click them.
