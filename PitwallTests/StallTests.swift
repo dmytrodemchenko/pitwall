@@ -65,6 +65,17 @@ final class StallTests: XCTestCase {
         XCTAssertEqual(alerts, [])
     }
 
+    func testAFailedToolDoesNotKeepTheAlertOff() throws {
+        let start = Date()
+        let (monitor, _, _) = try setUp([("UserPromptSubmit", start, ""), ("PreToolUse", start, #","tool_name":"Bash","tool_detail":"grep x a""#),
+                                         ("PostToolUseFailure", start, #","tool_name":"Bash","tool_detail":"grep x a""#)],
+                                        transcript: "", modified: start)
+        var alerts: [String] = []
+        monitor.onSessionAlert = { m, _ in alerts.append(m) }
+        monitor.checkStalls(now: start + 11 * 60)
+        XCTAssertEqual(alerts, ["p may be stuck: no activity for 11 min"])
+    }
+
     func testASubagentWritingIsActivity() throws {
         let start = Date()
         let (monitor, _, transcript) = try setUp([("UserPromptSubmit", start, "")], transcript: "", modified: start)
@@ -91,14 +102,26 @@ final class StallTests: XCTestCase {
         wait(for: [got], timeout: 2)
         XCTAssertEqual(alerts.first?.0, "p ran a destructive command: git reset --hard origin/main")
         XCTAssertEqual(alerts.first?.1, "s1")
+        monitor.onSessionAlert = { alerts.append(($0, $1)) }
 
         // Asked first (Deny only, allowed in the terminal): no alert after it ran.
-        monitor.askedPermission(PermissionRequest(sessionId: "s1", toolName: "Bash", summary: "", isComplete: true, cwd: "/x/p",
-                                                  destructive: "git push --force"))
-        let read = expectation(description: "read")
-        monitor.onEvents = { read.fulfill() }
-        append(#"{"timestamp":"\#(iso.string(from: start))","session_id":"s1","cwd":"/x/p","hook_event_name":"PostToolUse","tool_name":"Bash","tool_detail":"git push --force"}"# + "\n", to: log)
-        wait(for: [read], timeout: 2)
+        let push = PermissionRequest(sessionId: "s1", toolName: "Bash", summary: "", isComplete: true, cwd: "/x/p",
+                                     destructive: "git push --force", command: "git push --force")
+        let post = #"{"timestamp":"\#(iso.string(from: start))","session_id":"s1","cwd":"/x/p","hook_event_name":"PostToolUse","tool_name":"Bash","tool_detail":"git push --force"}"# + "\n"
+        let ingest = { (text: String) in
+            let read = self.expectation(description: "read")
+            monitor.onEvents = { read.fulfill() }
+            append(text, to: log)
+            self.wait(for: [read], timeout: 2)
+        }
+        monitor.askedPermission(push)
+        ingest(post)
         XCTAssertEqual(alerts.count, 1)
+
+        // Asked and denied: the same command run later without asking still alerts.
+        monitor.askedPermission(push)
+        monitor.permissionAnswered(push, .deny)
+        ingest(post)
+        XCTAssertEqual(alerts.count, 2)
     }
 }

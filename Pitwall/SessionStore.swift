@@ -92,7 +92,7 @@ final class SessionStore {
             s.activity = .running
             s.turnStartedAt = e.timestamp
             s.toolsRunning = 0
-        case "PostToolUse":
+        case "PostToolUse", "PostToolUseFailure", "PermissionDenied":
             s.activity = .running
             s.actionRunning = false
             if !SessionStore.agentTools.contains(e.toolName ?? "") { s.toolsRunning = max(0, s.toolsRunning - 1) }
@@ -144,6 +144,14 @@ final class SessionStore {
 
         sessions[e.sessionId] = s
         return e
+    }
+
+    /// Denied from a Pitwall notification: Claude Code sends no event for the call after that.
+    func toolDenied(_ id: String) {
+        guard var s = sessions[id] else { return }
+        s.actionRunning = false
+        s.toolsRunning = max(0, s.toolsRunning - 1)
+        sessions[id] = s
     }
 
     @discardableResult

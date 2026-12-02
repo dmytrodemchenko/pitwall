@@ -17,6 +17,15 @@ mode() { stat -f %Lp "$1"; }
 [ "$(mode "$HOME/.claude-monitor")" = 700 ]
 [ "$(mode "$log")" = 600 ]   # owner-only from the first event
 
+# Long lines written at the same time stay whole (one write per line; bash's printf splits them at 1 KB)
+big=$(printf 'x%.0s' $(seq 3000))
+for w in 1 2 3; do
+  (for i in 1 2 3 4 5 6 7 8 9 10; do hook "{\"session_id\":\"w$w\",\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"echo\"},\"last_assistant_message\":\"$big\",\"agent_type\":\"verifier\",\"hook_event_name\":\"SubagentStop\"}"; done) &
+done
+wait
+[ "$(grep -c '"w[123]"' "$log")" = 30 ]
+jq -e . "$log" >/dev/null # every line parses
+
 # Subagent gate
 hook '{"session_id":"s1","hook_event_name":"PreToolUse","tool_name":"Agent","tool_input":{"subagent_type":"planner"}}'
 [ "$(last .subagent_type)" = planner ]
@@ -123,7 +132,7 @@ s="$HOME/.claude/settings.json"
 [ "$(jq -r .model "$s")" = opus ]
 [ "$(jq '.hooks.Stop | length' "$s")" = 2 ]
 [ "$(jq -r '.hooks.Stop[0].hooks[0].command' "$s")" = "say done" ]
-[ "$(jq '[.hooks[][]] | length' "$s")" = 10 ]   # 8 events + PermissionRequest + 1 existing
+[ "$(jq '[.hooks[][]] | length' "$s")" = 12 ]   # 10 events + PermissionRequest + 1 existing
 [ -x "$HOME/.claude-monitor/monitor-hook.sh" ]
 [ -x "$HOME/.claude-monitor/permission-hook.sh" ]
 [ "$(jq '.hooks.PermissionRequest[0].hooks[0].timeout' "$s")" = 60 ]
@@ -141,12 +150,12 @@ chmod 755 "$HOME/.claude-monitor" && chmod 644 "$log" && echo '{}' > "$HOME/.cla
 mkdir -p "$HOME/dotfiles" && mv "$s" "$HOME/dotfiles/settings.json" && ln -s "$HOME/dotfiles/settings.json" "$s"
 ./install.sh >/dev/null
 [ -L "$s" ]
-[ "$(jq '[.hooks[][]] | length' "$HOME/dotfiles/settings.json")" = 10 ]
+[ "$(jq '[.hooks[][]] | length' "$HOME/dotfiles/settings.json")" = 12 ]
 [ "$(jq -r .model "$s")" = opus ]
 rm "$s" && echo '{}' > "$s"
 ./install.sh >/dev/null
 [ ! -L "$s" ]
-[ "$(jq '[.hooks[][]] | length' "$s")" = 9 ]
+[ "$(jq '[.hooks[][]] | length' "$s")" = 11 ]
 
 # Permission hook: a fake app (nc -lU) answers on a throwaway socket.
 export CLAUDE_MONITOR_SOCKET="$HOME/.claude-monitor/monitor.sock"
@@ -219,7 +228,7 @@ remote() { PITWALL_BASE_URL="file://$rel" PATH="$HOME/openbin:$PATH" sh ../scrip
 remote && remote   # second run = update: same result, no duplicate hooks
 [ -x "$app/Contents/MacOS/Pitwall" ]
 [ -z "$(xattr -p com.apple.quarantine "$app" 2>/dev/null)" ]
-[ "$(jq '[.hooks[][]] | length' "$s")" = 9 ]
+[ "$(jq '[.hooks[][]] | length' "$s")" = 11 ]
 [ -x "$HOME/.claude-monitor/monitor-hook.sh" ]
 [ "$(wc -l < "$HOME/opened" | tr -d ' ')" = 2 ]
 # A wrong checksum aborts before anything changes

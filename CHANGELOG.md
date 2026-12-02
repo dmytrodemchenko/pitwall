@@ -6,6 +6,10 @@ Versions come from git tags (`v1.2` → 1.2); the build number is the commit cou
 
 - "storefront may be stuck: no activity for 10 min" when a running session sends nothing (no hook event, no transcript write) while no tool is running and the turn wasn't interrupted with Esc. Settings > Notifications (0 turns it off).
 - Commands that throw work away (`git reset --hard`, `git clean -f`, `git checkout -- …`, `git push --force`, `git stash drop`, `git branch -D`, `rm -r` of `.git`, the home folder or anything outside the project): their permission notification offers Deny only and says why, and "storefront ran a destructive command: …" when one runs without asking (allowlist, auto mode).
+- Hook log lines are written in one piece. Lines over 1 KB (verifier reports, task lists) from two sessions at once could get mixed up, and both events were lost, for example a verifier failure.
+- A tool call that fails or is denied (auto mode, or Deny from a notification) no longer counts as still running: the card stops showing it as the current action, and the stuck alert keeps working for the rest of the turn. The hooks now also log failed and denied calls; run `install.sh` again.
+- Permission notifications offer Deny only when the request's input can't be shown, or the command has invisible characters (right-to-left override, zero-width, control characters) that could make it read differently from what runs.
+- `rm -rf ~/code/app/node_modules` inside `~/code/app` is no longer reported as destructive. A denied destructive command no longer keeps the "ran a destructive command" alert from coming when the same command later runs without asking.
 
 ## 1.7
 

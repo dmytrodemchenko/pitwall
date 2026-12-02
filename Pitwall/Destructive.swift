@@ -58,18 +58,28 @@ enum Destructive {
     static let temporary = ["/tmp/", "/private/tmp/", "/var/folders/", "/private/var/folders/", "$TMPDIR", "${TMPDIR"]
 
     /// rm -r of the home folder, the project itself, .git, or anything outside the project except temporary folders.
+    static let home = FileManager.default.homeDirectoryForCurrentUser.path
+
     private static func destructiveRm(_ args: [String], cwd: String?) -> Bool {
         let flags = args.filter { $0.hasPrefix("-") }, targets = args.filter { !$0.hasPrefix("-") }
         guard flags.contains(where: { $0 == "--recursive" || (!$0.hasPrefix("--") && ($0.contains("r") || $0.contains("R"))) })
         else { return false }
         return targets.contains { t in
-            if ["/", ".", "./", "*", "./*", ".."].contains(t) || t.hasPrefix("~") || t.hasPrefix("$HOME")
-                || t.split(separator: "/").contains("..") || (t as NSString).lastPathComponent == ".git" { return true }
+            if (t as NSString).lastPathComponent == ".git" { return true }
             if temporary.contains(where: t.hasPrefix) { return false }
-            guard t.hasPrefix("/") else { return false }
-            var path = (t as NSString).standardizingPath // drops a trailing / and /.
+            var path = t
+            for prefix in ["${HOME}", "$HOME", "~"] where path == prefix || path.hasPrefix(prefix + "/") {
+                path = home + path.dropFirst(prefix.count)
+                break
+            }
+            if path.hasPrefix("~") { return true } // ~user
+            if path.hasPrefix("$") { return false } // a variable: can't tell (`rm -rf "$out"`)
+            guard let cwd, cwd.count > 1 else {
+                return path.hasPrefix("/") || path.split(separator: "/").contains("..") || [".", "*", "./*"].contains(path)
+            }
+            if !path.hasPrefix("/") { path = cwd + "/" + path }
+            path = (path as NSString).standardizingPath // resolves .., drops a trailing / and /.
             if (path as NSString).lastPathComponent == "*" { path = (path as NSString).deletingLastPathComponent }
-            guard let cwd, cwd.count > 1 else { return true }
             let project = (cwd as NSString).standardizingPath
             return path == project || !(path + "/").hasPrefix(project + "/")
         }

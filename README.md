@@ -97,7 +97,7 @@ Claude Code ──hooks────────▶ ~/.claude-monitor/events.json
 ```
 
 - `hooks/monitor-hook.sh` runs on Claude Code hook events (session start and end, prompts, tool use,
-  notifications, subagent stop) and appends one JSON line per event. For a prompt it logs only the time. It always exits 0 and never blocks Claude Code.
+  failed and denied tool calls, notifications, subagent stop, turn end) and appends one JSON line per event. For a prompt it logs only the time. It always exits 0 and never blocks Claude Code.
 - Pitwall watches the event log for changes, so it updates immediately and does not poll.
 - Tokens and cost come from the transcripts Claude Code already writes, including subagent transcripts.
   Costs are API list prices from a local price table.

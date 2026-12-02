@@ -120,6 +120,23 @@ final class SessionStoreTests: XCTestCase {
         XCTAssertEqual(monitor.store.sessions["s1"]?.status, .failed)
     }
 
+    func testFailedAndDeniedToolsEnd() {
+        let store = SessionStore()
+        store.apply(event("UserPromptSubmit"))
+        store.apply(event("PreToolUse", tool: "Bash"))
+        store.apply(event("PreToolUse", tool: "Read"))
+        store.apply(event("PreToolUse", tool: "Edit"))
+        XCTAssertEqual(store.sessions["s1"]?.toolsRunning, 3)
+        store.apply(event("PostToolUseFailure", tool: "Bash")) // exit code 1
+        store.apply(event("PermissionDenied", tool: "Read")) // auto mode
+        XCTAssertEqual(store.sessions["s1"]?.toolsRunning, 1)
+        store.toolDenied("s1") // Deny from a Pitwall notification: no event follows
+        XCTAssertEqual(store.sessions["s1"]?.toolsRunning, 0)
+        XCTAssertEqual(store.sessions["s1"]?.actionRunning, false)
+        store.toolDenied("s1")
+        XCTAssertEqual(store.sessions["s1"]?.toolsRunning, 0)
+    }
+
     func testWaitingReasonAndTurnStart() {
         var note = event("Notification", at: t0 + 10)
         note.notificationType = "permission_prompt"

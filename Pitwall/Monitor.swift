@@ -25,7 +25,8 @@ final class Monitor {
     static let stallKey = "stallAlertMinutes", defaultStallMinutes = 10.0
     var stallMinutes: () -> Double = { UserDefaults.standard.object(forKey: Monitor.stallKey) as? Double ?? Monitor.defaultStallMinutes }
     private var stallWarned: [String: Date] = [:]
-    /// Destructive commands someone was asked about (session → reasons): no "ran a destructive command" after an Allow.
+    /// Destructive commands someone was asked about (session → command as the hook logs it, cut at 300):
+    /// no "ran a destructive command" after an Allow.
     private var askedDestructive: [String: Set<String>] = [:]
     private var loops = LoopDetector()
     private var collisions = CollisionDetector()
@@ -89,9 +90,10 @@ final class Monitor {
                 git.refresh(folder)
             }
             // After it ran without asking (allowlist, auto mode): one that asked was flagged then (Deny only).
-            if live, e.hookEventName == "PostToolUse", e.toolName == "Bash",
-               let d = e.toolDetail.flatMap({ Destructive.reason($0, cwd: e.cwd) }),
-               askedDestructive[e.sessionId]?.remove(d) == nil {
+            let asked = e.toolName == "Bash" && ["PostToolUse", "PostToolUseFailure", "PermissionDenied"].contains(e.hookEventName)
+                && e.toolDetail.map { askedDestructive[e.sessionId]?.remove($0) != nil } ?? false
+            if live, !asked, e.hookEventName == "PostToolUse", e.toolName == "Bash",
+               let d = e.toolDetail.flatMap({ Destructive.reason($0, cwd: e.cwd) }) {
                 onSessionAlert("\(store.sessions[e.sessionId]?.project ?? "Claude") ran a destructive command: \(d)", e.sessionId)
             }
             if live, !(e.hookEventName == "Notification" && isAwaitingPermission(e.sessionId)),
@@ -131,7 +133,15 @@ final class Monitor {
     }
 
     func askedPermission(_ request: PermissionRequest) {
-        if let d = request.destructive { askedDestructive[request.sessionId, default: []].insert(d) }
+        guard request.destructive != nil, let command = request.command else { return }
+        askedDestructive[request.sessionId, default: []].insert(String(command.prefix(300)))
+    }
+
+    /// Claude Code sends no event for a call denied by a hook: end it here.
+    func permissionAnswered(_ request: PermissionRequest, _ decision: PermissionDecision?) {
+        guard decision == .deny else { return }
+        store.toolDenied(request.sessionId)
+        if let command = request.command { askedDestructive[request.sessionId]?.remove(String(command.prefix(300))) }
     }
 
     /// "storefront may be stuck: no activity for 10 min": running, no tool in flight (a long build is fine), and neither

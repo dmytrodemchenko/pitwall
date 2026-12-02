@@ -12,14 +12,19 @@ struct PermissionRequest: Equatable {
     let cwd: String?
     /// A Bash command that throws away work ("git reset --hard"): Deny only.
     var destructive: String? = nil
+    /// The Bash command as asked, to match its PostToolUse.
+    var command: String? = nil
 
     static func parse(_ line: Data) -> PermissionRequest? {
         guard let json = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
               let session = json["session_id"] as? String, let tool = json["tool_name"] as? String else { return nil }
-        let input = json["tool_input"] as? [String: Any] ?? [:], cwd = json["cwd"] as? String
+        let raw = json["tool_input"], input = raw as? [String: Any] ?? [:], cwd = json["cwd"] as? String
         let (summary, isComplete) = summarize(input)
-        return PermissionRequest(sessionId: session, toolName: tool, summary: summary, isComplete: isComplete, cwd: cwd,
-                                 destructive: tool == "Bash" ? (input["command"] as? String).flatMap { Destructive.reason($0, cwd: cwd) } : nil)
+        let command = tool == "Bash" ? input["command"] as? String : nil
+        // Input that isn't an object can't be shown: Deny only.
+        return PermissionRequest(sessionId: session, toolName: tool, summary: summary,
+                                 isComplete: isComplete && (raw == nil || raw is NSNull || raw is [String: Any]), cwd: cwd,
+                                 destructive: command.flatMap { Destructive.reason($0, cwd: cwd) }, command: command)
     }
 
     static func summarize(_ input: [String: Any]) -> (text: String, isComplete: Bool) {
@@ -38,7 +43,11 @@ struct PermissionRequest: Equatable {
         if cut { line = line.prefix(119) + "…, \(text.count) characters" }
         let more = lines.count - 1
         if more > 0 { line += " (+\(more) more line\(more == 1 ? "" : "s"))" }
-        return (line, !cut && more == 0 && !hidden)
+        // Bidi overrides, zero-width and control characters can make the shown text differ from what runs.
+        let invisible = text.unicodeScalars.contains {
+            $0.properties.generalCategory == .format || ($0.properties.generalCategory == .control && $0 != "\n" && $0 != "\t")
+        }
+        return (line, !cut && more == 0 && !hidden && !invisible)
     }
 }
 
@@ -46,6 +55,7 @@ final class PendingPermission {
     let id = UUID().uuidString
     let request: PermissionRequest
     var onCancel: () -> Void = {}
+    var onReply: (PermissionDecision?) -> Void = { _ in }
     private(set) var isDone = false
     private let send: (PermissionDecision?) -> Void
 
@@ -58,6 +68,7 @@ final class PendingPermission {
         guard !isDone else { return }
         isDone = true
         send(decision)
+        onReply(decision)
     }
 
     fileprivate func cancel() {
