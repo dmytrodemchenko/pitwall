@@ -3,8 +3,9 @@ import XCTest
 
 final class HookEventTests: XCTestCase {
     func testFullLine() throws {
-        let line = #"{"timestamp":"2026-10-30T08:00:00Z","session_id":"s1","cwd":"/a/proj","hook_event_name":"PreToolUse","transcript_path":"/t.jsonl","tool_name":"Agent","subagent_type":"planner","verdict":null}"#
+        let line = #"{"timestamp":"2026-10-30T08:00:00Z","session_id":"s1","cwd":"/a/proj","hook_event_name":"PreToolUse","transcript_path":"/t.jsonl","tool_name":"Agent","subagent_type":"planner","verdict":null,"tool_key":"42"}"#
         let e = try XCTUnwrap(HookEvent.parse(Data(line.utf8)))
+        XCTAssertEqual(e.toolKey, "42")
         XCTAssertEqual(e.sessionId, "s1")
         XCTAssertEqual(e.hookEventName, "PreToolUse")
         XCTAssertEqual(e.toolName, "Agent")
@@ -138,7 +139,7 @@ final class EventLogRotationTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path), ["events.jsonl"])
 
         let sessions = SessionStore()
-        events.forEach(sessions.apply)
+        for e in events { sessions.apply(e) }
         XCTAssertEqual(Set(sessions.sessions.keys), Set((0..<7).map { "d\($0)" }))
         XCTAssertTrue((0..<7).allSatisfy { sessions.sessions["d\($0)"]?.gateRuns["architect"]?.end != nil })
         let monitor = Monitor(dir: url.deletingLastPathComponent()) { _ in }

@@ -29,6 +29,43 @@ final class LoopDetectorTests: XCTestCase {
         }
     }
 
+    private func mcp(_ tool: String, key: String, at minute: Double) -> HookEvent {
+        var e = event("PreToolUse", tool: "mcp__chrome__\(tool)", at: t0 + minute * 60)
+        e.toolKey = key
+        return e
+    }
+
+    func testAnMCPCallGoingRoundInCirclesIsALoop() throws {
+        var d = LoopDetector()
+        // Script, screenshot, the same script, the same screenshot…: after the screenshot's first call nothing is new.
+        for i in 0..<4 {
+            XCTAssertNil(d.observe(mcp("evaluate_script", key: "1", at: Double(i)), verifierFailed: nil))
+            XCTAssertNil(d.observe(mcp("take_screenshot", key: "2", at: Double(i) + 0.5), verifierFailed: nil))
+        }
+        XCTAssertNil(d.observe(mcp("evaluate_script", key: "1", at: 4), verifierFailed: nil))
+        let loop = try XCTUnwrap(d.observe(mcp("take_screenshot", key: "2", at: 4.5), verifierFailed: nil))
+        XCTAssertEqual(loop.count, 5)
+        XCTAssertEqual(loop.since, t0 + 30)
+        XCTAssertEqual(loop.message(project: "shop", cost: nil, now: t0 + 270),
+                       "shop: Agent is looping, 4 min\nSame call 5 times: Using take_screenshot (chrome)")
+    }
+
+    func testASnapshotAfterEachNewMCPCallIsProgress() {
+        var d = LoopDetector()
+        for i in 0..<10 {
+            XCTAssertNil(d.observe(mcp("click", key: "click\(i)", at: Double(i) / 2), verifierFailed: nil))
+            XCTAssertNil(d.observe(mcp("take_snapshot", key: "snap", at: Double(i) / 2 + 0.1), verifierFailed: nil))
+        }
+    }
+
+    func testAnEditBetweenMCPCallsIsProgress() {
+        var d = LoopDetector()
+        for i in 0..<8 {
+            let e = i % 2 == 0 ? mcp("navigate_page", key: "reload", at: Double(i)) : call("Edit", "/p/a.ts", at: Double(i))
+            XCTAssertNil(d.observe(e, verifierFailed: nil))
+        }
+    }
+
     func testCallsOutsideTheWindowDontCount() {
         var d = LoopDetector()
         for i in 0..<10 { XCTAssertNil(d.observe(call("Read", "/p/a.swift", at: Double(i) * 3), verifierFailed: nil)) }

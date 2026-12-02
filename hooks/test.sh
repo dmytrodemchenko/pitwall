@@ -49,6 +49,20 @@ hook '{"session_id":"s1","hook_event_name":"PreToolUse","tool_name":"Edit","tool
 [ "$(last .tool_detail)" = /x/a.swift ]
 hook "{\"session_id\":\"s1\",\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"Bash\",\"tool_input\":{\"command\":\"$(printf 'x%.0s' $(seq 400))\"}}"
 [ "$(last '.tool_detail | length')" = 300 ]
+[ "$(last .tool_key)" = null ]   # has a detail: no key
+
+# No detail (MCP): a key from the whole input, the same for the same input only
+mcp() { hook "{\"session_id\":\"s1\",\"hook_event_name\":\"PreToolUse\",\"tool_name\":\"mcp__chrome__evaluate_script\",\"tool_input\":$1}"; last .tool_key; }
+k1=$(mcp '{"function":"() => 1"}')
+[ "$k1" != null ] && [ "$(last .tool_detail)" = null ]
+[ "$(mcp '{"function":"() => 1"}')" = "$k1" ]
+[ "$(mcp '{"function":"() => 2"}')" != "$k1" ]
+[ "$(mcp '{}')" = null ]
+big=$(head -c 3000000 /dev/zero | tr '\0' a)
+[ "$(mcp "{\"text\":\"${big}\"}")" != null ]   # 3 MB: only its ends are hashed
+[ "$(mcp "{\"text\":\"${big}b\"}")" != "$(mcp "{\"text\":\"${big}\"}")" ]
+hook '{"session_id":"s1","hook_event_name":"PreToolUse","tool_name":"TaskOutput","tool_input":{"task_id":"b1"}}'
+[ "$(last .tool_key)" = null ]   # built-in tools: no key (polling a background task isn't a loop)
 
 # Task lists, from real payloads (PostToolUse only)
 hook '{"session_id":"s1","hook_event_name":"PostToolUse","tool_name":"TodoWrite","tool_input":{"todos":[{"content":"Write tests","status":"in_progress","activeForm":"Writing tests"},{"content":"Ship it","status":"pending"}]}}'

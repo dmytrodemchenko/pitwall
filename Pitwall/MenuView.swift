@@ -71,6 +71,7 @@ struct MenuView: View {
     private var wanted: CGFloat? { top > 0 ? top + (heights[tab] ?? 0) + bottom : nil }
     var popover: PopoverState?
     @State private var appearedAt: Date?
+    @State private var hooksOutdated = false
     private var openedAt: Date? { popover.map(\.openedAt) ?? appearedAt }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -105,6 +106,7 @@ struct MenuView: View {
             pager(sessions)
             VStack(spacing: 0) {
                 if notifier?.isBlocked == true { NotificationsOff() }
+                if hooksOutdated { HooksOutdated() }
                 Divider().opacity(0.5)
                 Footer(store: store, actions: actions).padding(.horizontal, 10).padding(.vertical, 8)
             }
@@ -115,7 +117,11 @@ struct MenuView: View {
         .background(.ultraThinMaterial)
         .coordinateSpace(.named(Self.space))
         .onChange(of: wanted, initial: true) { popover?.height = wanted ?? 0 }
-        .task(id: openedAt) { if openedAt != nil { await analytics?.refreshBudget(alert: false) } }
+        .task(id: openedAt) {
+            guard openedAt != nil else { return }
+            if notifier != nil, !Demo.isOn { hooksOutdated = HookCheck.outdated() }
+            await analytics?.refreshBudget(alert: false)
+        }
         .onAppear { appearedAt = Date() }
         .onDisappear { appearedAt = nil }
     }
@@ -894,19 +900,46 @@ private struct EmptyState: View {
     }
 }
 
-private struct NotificationsOff: View {
+struct NotificationsOff: View {
+    var body: some View {
+        Notice(icon: "bell.slash.fill", title: "Notifications are off",
+               text: "Alerts and Allow/Deny prompts can't be shown; permission requests go to the terminal.",
+               button: "Open Notification Settings") {
+            NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(Bundle.main.bundleIdentifier ?? "")")!)
+        }
+    }
+}
+
+struct HooksOutdated: View {
+    @State private var copied = false
+
+    var body: some View {
+        Notice(icon: "arrow.triangle.2.circlepath", title: "Claude Code hooks don't match this Pitwall",
+               text: "Some alerts may be missing. Run the install command again (or hooks/install.sh from a source checkout).",
+               button: copied ? "Copied" : "Copy Install Command") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(HookCheck.installCommand, forType: .string)
+            copied = true
+        }
+    }
+}
+
+private struct Notice: View {
+    let icon: String
+    let title: LocalizedStringKey
+    let text: LocalizedStringKey
+    let button: LocalizedStringKey
+    let action: () -> Void
+
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "bell.slash.fill").foregroundStyle(Color(.waiting))
+            Image(systemName: icon).foregroundStyle(Color(.waiting))
             VStack(alignment: .leading, spacing: 4) {
-                Text("Notifications are off").font(.caption.weight(.semibold))
-                Text("Alerts and Allow/Deny prompts can't be shown; permission requests go to the terminal.")
-                    .font(.caption).foregroundStyle(.secondary)
-                Button("Open Notification Settings") {
-                    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(Bundle.main.bundleIdentifier ?? "")")!)
-                }
-                .font(.caption)
-                .buttonStyle(.link)
+                Text(title).font(.caption.weight(.semibold))
+                Text(text).font(.caption).foregroundStyle(.secondary)
+                Button(button, action: action)
+                    .font(.caption)
+                    .buttonStyle(.link)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
