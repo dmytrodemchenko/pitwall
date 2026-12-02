@@ -2,7 +2,7 @@
 
 Versions come from git tags (`v1.2` → 1.2); the build number is the commit count (`scripts/release.sh`).
 
-## Unreleased
+## 1.7
 
 - A verifier that ends without naming itself (Claude Code sends an empty agent type for some foreground agents) now still turns the card red, sends the "verifier failed" alert and counts in Analytics.
 - Permission notifications offer Allow only when they show every argument. An edit's new text, a file's content or a second query field isn't shown, so those requests now get Deny only, and the terminal shows the rest.
