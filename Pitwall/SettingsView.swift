@@ -15,6 +15,7 @@ struct SettingsView: View {
     @AppStorage(BudgetSettings.windowLimitKey) private var windowLimit = 0
     @AppStorage(Verifier.patternKey) private var failPattern = Verifier.defaultPattern
     @AppStorage(GateRun.limitKey) private var gateLimit = GateRun.defaultLimitMinutes
+    @AppStorage(Monitor.finishedKey) private var finishedMinutes = Monitor.defaultFinishedMinutes
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -50,6 +51,14 @@ struct SettingsView: View {
                     Text("Terminal").tag(TerminalFocus.terminal)
                 }
                 Text("Used for New session, and for Resume when the session's own terminal can't be scripted.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section("Notifications") {
+                Stepper(finishedMinutes > 0 ? "Notify when a turn of \(Int(finishedMinutes)) min or more finishes"
+                                            : "Don't notify when a turn finishes",
+                        value: $finishedMinutes, in: 0...60)
+                Text("With the time, cost and tasks. Not while the session's terminal is in front. Click any session notification to bring its terminal forward.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

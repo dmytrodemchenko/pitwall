@@ -443,7 +443,8 @@ struct SessionCard: View {
         VStack(alignment: .leading, spacing: 8) {
             header
             if session.action != nil || session.status == .waiting {
-                ActionLine(action: session.action, running: session.actionRunning, waiting: session.status == .waiting)
+                ActionLine(action: session.action, running: session.actionRunning,
+                           reason: session.status == .waiting ? session.waitingFor ?? "" : nil)
             }
             if PipelineTrack.visible(session) {
                 PipelineTrack(session: session, live: live)
@@ -612,9 +613,23 @@ struct ThinBar: View {
 private struct ActionLine: View {
     let action: ToolAction?
     let running: Bool
-    let waiting: Bool
+    /// The Notification's type while waiting ("" if not known), nil while not waiting.
+    let reason: String?
+
+    private var waiting: Bool { reason != nil }
+
+    /// What it waits for, and whether the last action is part of it (the permission is for that call).
+    private var waitingText: (String, showsAction: Bool) {
+        switch reason {
+        case "permission_prompt": ("Needs your permission", true)
+        case "idle_prompt": ("Waiting for your reply", false)
+        case "elicitation_dialog": ("Has a question for you", false)
+        default: ("Waiting for you", true)
+        }
+    }
 
     var body: some View {
+        let action = waiting && !waitingText.showsAction ? nil : self.action
         let tint = waiting ? Color(.waiting) : Color(.accent)
         let now = running && !waiting
         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -624,7 +639,7 @@ private struct ActionLine: View {
                 .frame(width: 14)
                 .contentTransition(.symbolEffect(.replace))
             if waiting {
-                Text("Waiting for you").fontWeight(.semibold).foregroundStyle(tint).fixedSize()
+                Text(waitingText.0).fontWeight(.semibold).foregroundStyle(tint).fixedSize()
             }
             if let action {
                 Text(now ? action.text : waiting ? "· \(action.text)" : "Last: \(action.text)")
@@ -644,7 +659,7 @@ private struct ActionLine: View {
         .animation(.snappy, value: running)
         .animation(.snappy, value: waiting)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([waiting ? "Waiting for you" : nil, action.map { (now ? "Now: " : "Last: ") + $0.full }]
+        .accessibilityLabel([waiting ? waitingText.0 : nil, action.map { (now ? "Now: " : "Last: ") + $0.full }]
             .compactMap { $0 }.joined(separator: ". "))
     }
 }
@@ -1070,10 +1085,10 @@ enum Mock {
         store.definedAgents = { ["/x/menu-bar", "/x/web-app"].contains($0) ? ["architect", "planner", "developer", "verifier"] : [] }
         func e(_ name: String, _ session: String, _ cwd: String, ago: TimeInterval, tool: String? = nil,
                detail: String? = nil, agent: String? = nil, verdict: String? = nil,
-               todos: [Todo]? = nil, task: TaskChange? = nil) {
+               todos: [Todo]? = nil, task: TaskChange? = nil, waitingFor: String? = nil) {
             store.apply(HookEvent(timestamp: now - ago, sessionId: session, cwd: cwd, hookEventName: name,
                                   transcriptPath: nil, toolName: tool, toolDetail: detail, subagentType: agent, verdict: verdict,
-                                  todos: todos, task: task))
+                                  todos: todos, task: task, notificationType: waitingFor))
         }
         e("SessionStart", "a", "/x/menu-bar", ago: 1500)
         e("PreToolUse", "a", "/x/menu-bar", ago: 1450, tool: "Agent", agent: "architect")
@@ -1096,7 +1111,7 @@ enum Mock {
         e("PostToolUse", "b", "/x/web-app", ago: 200, tool: "TaskCreate", task: TaskChange(id: "1", subject: "Plan the checkout flow"))
         e("PostToolUse", "b", "/x/web-app", ago: 190, tool: "TaskCreate", task: TaskChange(id: "2", subject: "Add payment step"))
         e("PostToolUse", "b", "/x/web-app", ago: 100, tool: "TaskUpdate", task: TaskChange(id: "1", status: "in_progress"))
-        e("Notification", "b", "/x/web-app", ago: 50)
+        e("Notification", "b", "/x/web-app", ago: 50, waitingFor: "permission_prompt")
         e("SessionStart", "c", "/x/api", ago: 2400)
         e("PreToolUse", "c", "/x/api", ago: 400, tool: "Agent", agent: "verifier")
         e("SubagentStop", "c", "/x/api", ago: 120, agent: "verifier", verdict: "fail")

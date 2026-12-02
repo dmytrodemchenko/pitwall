@@ -11,6 +11,9 @@ Versions come from git tags (`v1.2` → 1.2); the build number is the commit cou
 - Permission notifications also count switched-on flags and numbers as hidden arguments (`dangerouslyDisableSandbox: true`, `run_in_background: true`, an MCP `amount`): those get Deny only.
 - Loop alerts cover MCP tools (browser automation and the like): the same call over and over, with no new call or file edit in between. Snapshots and key presses between new calls don't count.
 - The menu says when the installed Claude Code hooks are out of date, with a button that copies the install command.
+- A waiting session says what it waits for: "Needs your permission · Editing checkout.tsx", "Waiting for your reply" or "Has a question for you", on the card and in the notification. Claude Code's login notice no longer turns a session yellow. Needs the updated hooks.
+- "storefront finished: 14 min, $1.80, 3/5 tasks" when a turn of 2 min or more ends and its terminal isn't in front; Claude Code's "waiting for your reply" reminder a minute later is then not sent again. Settings > Notifications (0 turns it off). The hooks now also log when you send a prompt (the time only, not its text), so a turn is timed from it; run `install.sh` again.
+- Clicking a notification about a session (finished, waiting, verifier failed, loop) brings its terminal to the front.
 
 ## 1.6.1
 

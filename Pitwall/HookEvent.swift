@@ -17,6 +17,7 @@ struct HookEvent: Decodable, Equatable {
     var terminalApp: String? = nil
     var todos: [Todo]? = nil
     var task: TaskChange? = nil
+    var notificationType: String? = nil
 
     private static let decoder: JSONDecoder = {
         let d = JSONDecoder()
