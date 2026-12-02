@@ -138,19 +138,19 @@ extension GateRunItem {
 
 struct GateRunBuilder {
     private var open: [String: GateRun] = [:]
-    private var last: [String: String] = [:]
+    private var subagents = SubagentTracker()
 
     mutating func apply(_ e: HookEvent) -> GateRunItem? {
+        let e = subagents.resolve(e)
         if let agent = GateRun.working(e) {
             let key = "\(e.sessionId)|\(agent)"
             if open[key]?.end != nil || open[key] == nil { open[key] = GateRun(start: e.timestamp) }
-            last[e.sessionId] = agent
             if let agent = GateRun.handingBack(e) {
                 if agent == "verifier" { open[key]?.end = e.timestamp; return nil }
                 return close(key, session: e.sessionId, agent: agent, at: e.timestamp, e)
             }
         }
-        guard e.hookEventName == "SubagentStop", let agent = e.subagentType ?? last[e.sessionId] else { return nil }
+        guard e.hookEventName == "SubagentStop", let agent = e.subagentType else { return nil }
         return close("\(e.sessionId)|\(agent)", session: e.sessionId, agent: agent, at: e.timestamp, e)
     }
 
@@ -251,6 +251,8 @@ actor AnalyticsStore {
                            defaults: UserDefaults = .standard, now: Date = Date()) {
         let oldest = now.addingTimeInterval(-Self.history)
         let empty = ((try? context.fetchCount(FetchDescriptor<UsageRow>())) ?? 0) == 0
+        // After --purge the defaults survive the store: backfill again only when no subagent run is stored at all.
+        let noRuns = (try? context.fetchCount(FetchDescriptor<GateRunRow>())) == 0
         let since = empty ? oldest : max(defaults.object(forKey: Self.importedKey) as? Date ?? oldest, oldest)
         let all = (FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey])?
             .compactMap { $0 as? URL } ?? [])
@@ -260,7 +262,7 @@ actor AnalyticsStore {
         ingest((all.filter { $0.1 >= since } + untagged).map(\.0), oldest: oldest)
         defaults.set(true, forKey: Self.agentsKey)
         let logStart = firstEvent(in: events) ?? .distantFuture
-        if empty || defaults.object(forKey: Self.backfilledKey) == nil {
+        if noRuns || defaults.object(forKey: Self.backfilledKey) == nil {
             for (url, modified) in all where modified >= oldest && url.path.contains("/subagents/") {
                 guard let run = GateRunItem.subagent(transcript: url), run.end < logStart, run.end >= oldest else { continue }
                 context.insert(GateRunRow(run))

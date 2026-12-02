@@ -133,6 +133,26 @@ final class AnalyticsTests: XCTestCase {
         XCTAssertEqual(Verifier.failed(message: runs[1].lastMessage, verdict: nil, pattern: Verifier.defaultPattern), true)
     }
 
+    /// With no usage rows (aged out, say), subagent runs taken from transcripts once aren't added again.
+    func testBackfillRunsOnceWithoutUsageRows() async throws {
+        let root = tempDir(), now = Date(), iso = ISO8601DateFormatter()
+        let dir = root.appending(path: "-p-proj/s1/subagents")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let lines = [#"{"timestamp":"\#(iso.string(from: now - 3600))","cwd":"/p/proj","type":"user","message":{"role":"user","content":"go"}}"#,
+                     #"{"timestamp":"\#(iso.string(from: now - 3480))","cwd":"/p/proj","type":"assistant","message":{"content":[{"type":"text","text":"plan"}]}}"#]
+        append(lines.joined(separator: "\n") + "\n", to: dir.appending(path: "agent-a.jsonl"))
+        append(#"{"agentType":"planner","finished":true}"#, to: dir.appending(path: "agent-a.meta.json"))
+        let events = root.appending(path: "events.jsonl")
+        append(#"{"timestamp":"\#(iso.string(from: now - 60))","session_id":"s1","hook_event_name":"SessionStart"}"# + "\n", to: events)
+        let store = AnalyticsStore(container: try AnalyticsStore.container(inMemory: true))
+        let defaults = UserDefaults(suiteName: "test-\(UUID())")!
+        for _ in 0..<2 {
+            await store.importTranscripts(root: root, events: events, defaults: defaults, now: now)
+        }
+        let runs = await store.gateRuns(since: .distantPast)
+        XCTAssertEqual(runs.map(\.gate), ["planner"])
+    }
+
     func testRetentionDropsRowsOlderThanThirtyDays() async throws {
         let dir = tempDir(), now = Date()
         let ts = ISO8601DateFormatter().string(from: now)

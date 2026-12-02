@@ -83,13 +83,40 @@ final class SessionStoreTests: XCTestCase {
         let line = #"{"timestamp":"2026-10-30T08:00:00Z","session_id":"s1","hook_event_name":"SubagentStop","subagent_type":"","verdict":"fail","last_message":"VERDICT: FAIL"}"#
         let untyped = try XCTUnwrap(HookEvent.parse(Data(line.utf8)))
         XCTAssertNil(untyped.subagentType)
-        store.apply(event("PreToolUse", tool: "Agent", agent: "verifier"))
-        XCTAssertEqual(store.resolve(untyped).subagentType, "verifier")
-        XCTAssertEqual(Monitor.alert(for: store.resolve(untyped), project: "p"), "p: verifier failed")
-        store.apply(untyped)
+        store.apply(event("PreToolUse", tool: "Agent", agent: "verifier", at: untyped.timestamp))
+        let applied = store.apply(untyped)
+        XCTAssertEqual(applied.subagentType, "verifier")
+        XCTAssertEqual(Monitor.alert(for: applied, project: "p"), "p: verifier failed")
         XCTAssertEqual(s1?.status, .failed)
         // Once its stop came, a later untyped stop isn't the verifier's again.
-        XCTAssertNil(store.resolve(untyped).subagentType)
+        XCTAssertNil(store.apply(untyped).subagentType)
+    }
+
+    /// Two agents at once: an untyped stop is the one that handed back; with both still working it is neither's.
+    func testUntypedStopWithAgentsOverlapping() {
+        let untyped = event("SubagentStop", at: t0 + 30)
+        store.apply(event("PreToolUse", tool: "Bash", agent: "verifier", at: t0))
+        store.apply(event("PreToolUse", tool: "Read", agent: "Explore", at: t0 + 10))
+        XCTAssertNil(store.apply(untyped).subagentType)
+        store.apply(event("PreToolUse", tool: "SubagentHandback", agent: "Explore", at: t0 + 20))
+        XCTAssertEqual(store.apply(untyped).subagentType, "Explore")
+        XCTAssertEqual(store.apply(untyped).subagentType, "verifier") // the only one left
+        XCTAssertEqual(s1?.gateRuns["verifier"]?.end, t0 + 30)
+    }
+
+    /// The verifier's first call and its untyped stop in one read of the log: the alert still goes out.
+    @MainActor
+    func testUntypedVerifierStopInTheSameBatchAlerts() {
+        let dir = tempDir(), log = dir.appending(path: "events.jsonl"), ts = ISO8601DateFormatter().string(from: Date())
+        let got = expectation(description: "verifier alert")
+        var alerts: [String] = []
+        let monitor = Monitor(dir: dir) { alerts.append($0); if $0.hasSuffix("verifier failed") { got.fulfill() } }
+        append(#"{"timestamp":"\#(ts)","session_id":"s1","cwd":"/x/p","hook_event_name":"PreToolUse","tool_name":"Bash","subagent_type":"verifier"}"# + "\n"
+               + #"{"timestamp":"\#(ts)","session_id":"s1","cwd":"/x/p","hook_event_name":"SubagentStop","subagent_type":null,"verdict":"fail","last_message":"VERDICT: FAIL"}"# + "\n",
+               to: log)
+        wait(for: [got], timeout: 2)
+        XCTAssertEqual(alerts, ["p: verifier failed"])
+        XCTAssertEqual(monitor.store.sessions["s1"]?.status, .failed)
     }
 
     func testVerifierFailureIsStickyUntilPass() {

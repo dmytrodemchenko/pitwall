@@ -36,14 +36,22 @@ line=$(printf '%s' "$input" | "$jq" -c --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   (.tool_input.subagent_type? // (.agent_type | select(. != "")) // null) as $agent |
   # An untyped SubagentStop (agent_type "") may be the verifier: the app knows which agent it was.
   (.hook_event_name == "SubagentStop" and ($agent == "verifier" or $agent == null)) as $report |
+  # What the tool works on (file, command, pattern, URL, query), shown as the current action on the card.
+  (.tool_input | if type == "object"
+    then (.file_path // .notebook_path // .command // .pattern // .url // .query // .path // null
+          | if type == "string" then .[0:300] else null end)
+    else null end) as $detail |
   {
     timestamp: $ts,
     session_id, cwd, hook_event_name, transcript_path,
     tool_name: (.tool_name // null),
-    # What the tool works on (file, command, pattern, URL, query), shown as the current action on the card.
-    tool_detail: (.tool_input | if type == "object"
-      then (.file_path // .notebook_path // .command // .pattern // .url // .query // .path // null
-            | if type == "string" then .[0:300] else null end)
+    tool_detail: $detail,
+    # MCP tools have no detail: a hash of the input, so the app can tell a repeated call from a new one.
+    # Only its ends and length are hashed, so a megabyte argument does not slow the hook down.
+    tool_key: (if $detail == null and (.tool_name // "" | startswith("mcp__"))
+                  and (.tool_input | type) == "object" and (.tool_input | length) > 0
+      then .tool_input | tojson | (.[0:2048] + .[-2048:] + (length | tostring))
+           | explode | reduce .[] as $c (0; (. * 31 + $c) % 4294967291) | tostring
       else null end),
     subagent_type: $agent,
     # SubagentStop fires when the subagent really finishes (Agent PostToolUse may fire early for background agents).

@@ -23,8 +23,11 @@ struct PermissionRequest: Equatable {
         let keys = ["command", "file_path", "notebook_path", "path", "url", "pattern", "query", "description", "prompt"]
         let shown = keys.first { input[$0] is String } ?? input.keys.sorted().first { input[$0] is String }
         let text = shown.flatMap { input[$0] as? String } ?? ""
+        // Every other argument counts as hidden, except the description, a flag left off, and Bash's and Read's limits.
         let hidden = input.contains { key, value in
-            key != shown && key != "description" && (value is String || value is [Any] || value is [String: Any])
+            guard key != shown, key != "description", !(value is NSNull) else { return false }
+            if let flag = value as? Bool, CFGetTypeID(value as CFTypeRef) == CFBooleanGetTypeID() { return flag }
+            return !(value is NSNumber && ["timeout", "offset", "limit"].contains(key))
         }
         let lines = text.split(whereSeparator: \.isNewline)
         var line = lines.first.map(String.init) ?? ""

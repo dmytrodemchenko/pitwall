@@ -58,7 +58,10 @@ final class PermissionTests: XCTestCase {
         for input: [String: Any] in [["file_path": "/a/b.swift", "old_string": "x", "new_string": "y"],
                                      ["file_path": "/a/b.swift", "content": "rm -rf ~"],
                                      ["query": "list users", "sql": "DROP TABLE users"],
-                                     ["command": "ls", "env": ["A": "1"]]] {
+                                     ["command": "ls", "env": ["A": "1"]],
+                                     ["command": "rm -rf build", "dangerouslyDisableSandbox": true],
+                                     ["command": "ls", "run_in_background": true],
+                                     ["to": "x", "amount": 100000]] {
             XCTAssertFalse(PermissionRequest.summarize(input).isComplete, "\(input)")
         }
         // Flags and numbers, and Claude's own description of a command, don't change what runs.

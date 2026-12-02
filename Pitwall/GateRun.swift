@@ -40,6 +40,40 @@ struct GateRun: Equatable {
     }
 }
 
+/// Which subagent an untyped SubagentStop (agent_type "", sent for some foreground agents) belongs to. Their tool calls
+/// are typed, so it's the one agent that handed back and hasn't stopped yet, else the only one still open. When two
+/// could be finishing, the stop stays untyped rather than taking another agent's report as the verifier's.
+struct SubagentTracker {
+    private struct Run {
+        var seen: Date
+        var handedBack = false
+    }
+
+    private var runs: [String: [String: Run]] = [:]
+
+    /// Feeds one event in log order; returns it with `subagentType` set when it is an untyped stop that can be resolved.
+    mutating func resolve(_ e: HookEvent) -> HookEvent {
+        var e = e
+        // ponytail: an agent whose stop never came drops out after the session timeout, not sooner.
+        var open = (runs[e.sessionId] ?? [:]).filter { e.timestamp.timeIntervalSince($0.value.seen) < SessionStore.timeout }
+        if let agent = GateRun.working(e) {
+            open[agent, default: Run(seen: e.timestamp)].seen = e.timestamp
+            if GateRun.handingBack(e) != nil { open[agent]?.handedBack = true }
+        } else if e.hookEventName == "SubagentStop" {
+            if e.subagentType == nil {
+                let finishing = open.filter(\.value.handedBack)
+                let candidates = finishing.isEmpty ? open : finishing
+                if candidates.count == 1 { e.subagentType = candidates.first?.key }
+            }
+            if let agent = e.subagentType { open[agent] = nil }
+        } else if e.hookEventName == "SessionEnd" {
+            open = [:]
+        }
+        runs[e.sessionId] = open.isEmpty ? nil : open
+        return e
+    }
+}
+
 enum Verifier {
     static let patternKey = "verifierFailPattern", defaultPattern = "VERDICT: FAIL"
 

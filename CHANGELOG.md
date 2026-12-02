@@ -6,7 +6,11 @@ Versions come from git tags (`v1.2` → 1.2); the build number is the commit cou
 
 - A verifier that ends without naming itself (Claude Code sends an empty agent type for some foreground agents) now still turns the card red, sends the "verifier failed" alert and counts in Analytics.
 - Permission notifications offer Allow only when they show every argument. An edit's new text, a file's content or a second query field isn't shown, so those requests now get Deny only, and the terminal shows the rest.
-- Analytics no longer counts subagent runs twice after the event log is trimmed.
+- Analytics no longer counts subagent runs twice after the event log is trimmed, or when it has no usage rows.
+- An untyped subagent stop goes to the agent that just handed back, or the only one still running. With two agents at once, another agent's report is no longer taken as the verifier's. The "verifier failed" alert also goes out when the verifier's first call and its stop are read together.
+- Permission notifications also count switched-on flags and numbers as hidden arguments (`dangerouslyDisableSandbox: true`, `run_in_background: true`, an MCP `amount`): those get Deny only.
+- Loop alerts cover MCP tools (browser automation and the like): the same call over and over, with no new call or file edit in between. Snapshots and key presses between new calls don't count.
+- The menu says when the installed Claude Code hooks are out of date, with a button that copies the install command.
 
 ## 1.6.1
 

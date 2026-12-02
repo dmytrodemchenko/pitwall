@@ -35,6 +35,7 @@ struct LoopDetector {
         let at: Date
         let key: String
         let edit: Bool
+        var new = false
     }
 
     private var calls: [String: [Call]] = [:]
@@ -51,14 +52,20 @@ struct LoopDetector {
             fails[id] = nil
             return Loop(session: id, kind: .verifierFails, agent: nil, count: streak.count, since: streak[0])
         }
-        guard e.hookEventName == "PreToolUse", let tool = e.toolName,
-              let detail = e.toolDetail?.trimmingCharacters(in: .whitespacesAndNewlines), !detail.isEmpty else { return nil }
+        guard e.hookEventName == "PreToolUse", let tool = e.toolName else { return nil }
+        let described = e.toolDetail.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.flatMap { $0.isEmpty ? nil : $0 }
+        // No detail (MCP tools): the hook's hash of the input. Snapshots and key presses repeat between other calls
+        // all the time, so here any call not made before since the last edit counts as progress too.
+        let hashed = described == nil
+        guard let detail = described ?? e.toolKey.map({ "#\($0)" }) else { return nil }
         let edit = Self.editTools.contains(tool)
         let key = edit ? detail : "\(e.subagentType ?? "")|\(tool)|\(detail)"
         var list = calls[id, default: []].filter { e.timestamp.timeIntervalSince($0.at) < Self.window }
-        list.append(Call(at: e.timestamp, key: key, edit: edit))
+        let sinceEdit = list[((list.lastIndex(where: \.edit) ?? -1) + 1)...]
+        list.append(Call(at: e.timestamp, key: key, edit: edit, new: hashed && !sinceEdit.contains { $0.key == key }))
         let same = edit
             ? list.filter { $0.edit && $0.key == key }
+            : hashed ? list[(list.lastIndex { $0.edit || $0.new } ?? 0)...].filter { $0.key == key }
             : list[((list.lastIndex(where: \.edit) ?? -1) + 1)...].filter { $0.key == key }
         guard same.count >= (edit ? Self.edits : Self.repeats) else {
             calls[id] = list

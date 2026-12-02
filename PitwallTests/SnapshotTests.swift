@@ -33,6 +33,9 @@ final class SnapshotTests: XCTestCase {
             .padding(12)
             .frame(width: 360)
             try render(cards, scheme: scheme, to: "cards-mock-\(name).png")
+            // The footer notices, shown only by the running app (notifications off, hooks out of date).
+            try render(VStack(spacing: 0) { NotificationsOff(); HooksOutdated() }.padding(.top, 10).frame(width: 360),
+                       scheme: scheme, to: "notices-\(name).png")
         }
     }
 

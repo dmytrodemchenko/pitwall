@@ -8,6 +8,7 @@ struct HookEvent: Decodable, Equatable {
     let transcriptPath: String?
     let toolName: String?
     var toolDetail: String? = nil
+    var toolKey: String? = nil
     var subagentType: String?
     let verdict: String?
     var lastMessage: String? = nil
