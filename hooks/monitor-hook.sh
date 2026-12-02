@@ -84,6 +84,7 @@ line=$(printf '%s' "$input" | "$jq" -c --arg ts "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     terminal_app: (if $app == "" then null else $app end)
   }' 2>/dev/null) || exit 0
 
-# One write per event; O_APPEND keeps concurrent sessions from interleaving.
-[ -n "$line" ] && printf '%s\n' "$line" >> "$dir/events.jsonl" 2>/dev/null
+# One write() per event: O_APPEND keeps concurrent sessions from interleaving only within a single write, and bash's
+# printf splits lines over 1 KB (verifier reports, task lists) into several.
+[ -n "$line" ] && /usr/bin/perl -e 'syswrite(STDOUT, "$ARGV[0]\n")' "$line" >> "$dir/events.jsonl" 2>/dev/null
 exit 0

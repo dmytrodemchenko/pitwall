@@ -26,6 +26,10 @@ final class DestructiveTests: XCTestCase {
             ("rm -rf /Users/me/proj/.", "rm -rf /Users/me/proj/."),
             ("rm -rf /Users/me/proj/*", "rm -rf /Users/me/proj/*"),
             ("git restore -W a.ts", "git restore -W a.ts"),
+            ("rm -rf \"${HOME}/x\"", "rm -rf \"${HOME}/x\""),
+            ("rm -rf ~", "rm -rf ~"),
+            ("rm -rf ~bob/x", "rm -rf ~bob/x"),
+            ("rm -rf src/../..", "rm -rf src/../.."),
         ] {
             XCTAssertEqual(Destructive.reason(command, cwd: cwd), expected, command)
         }
@@ -38,9 +42,17 @@ final class DestructiveTests: XCTestCase {
                         "npm test", "echo 'git reset --hard'x", "git restore -S a.ts",
                         "git commit -m \"docs; git reset --hard is flagged now\"", "git commit -m 'a && rm -rf ~'",
                         "rm -rf /tmp/build", "rm -rf /private/tmp/claude-501/x/scratchpad", "rm -rf \"$TMPDIR/pitwall-snapshots\"",
-                        "rm -rf /var/folders/2b/x/T/out"] {
+                        "rm -rf /var/folders/2b/x/T/out", "rm -rf \"$out\"", "rm -rf src/../build"] {
             XCTAssertNil(Destructive.reason(command, cwd: "/Users/me/proj"), command)
         }
+    }
+
+    func testHomePathsInsideTheProjectAreFine() {
+        let project = Destructive.home + "/code/app"
+        XCTAssertNil(Destructive.reason("rm -rf ~/code/app/node_modules", cwd: project))
+        XCTAssertNil(Destructive.reason("rm -rf $HOME/code/app/dist", cwd: project))
+        XCTAssertNotNil(Destructive.reason("rm -rf ~/code/app", cwd: project))
+        XCTAssertNotNil(Destructive.reason("rm -rf ~/code", cwd: project))
     }
 
     func testPermissionForADestructiveCommandIsDenyOnly() throws {
@@ -48,6 +60,7 @@ final class DestructiveTests: XCTestCase {
         let r = try XCTUnwrap(PermissionRequest.parse(Data(line.utf8)))
         XCTAssertTrue(r.isComplete)
         XCTAssertEqual(r.destructive, "git reset --hard")
+        XCTAssertEqual(r.command, "git reset --hard")
         XCTAssertEqual(Notifier.category(for: r), Notifier.denyOnlyCategory)
     }
 }

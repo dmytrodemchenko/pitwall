@@ -6,7 +6,7 @@ import Foundation
 enum HookCheck {
     /// SHA-256 of hooks/*.sh. HookCheckTests fails with the new value when a hook changes.
     static let digests = [
-        "monitor-hook.sh": "dc0714c6d3688d6d607e8195333cfd7a7446ae9ce4fc2598559e64716c495619",
+        "monitor-hook.sh": "1cf1d86b71515412e3db3bc6acf6c9d3a9cf8becee4570fdb2c74d1595073507",
         "permission-hook.sh": "e8d5e17c47814289b4691229fc13771f3b9c9a103027a2b72ac96f0df1122d0c",
     ]
     static let installCommand =

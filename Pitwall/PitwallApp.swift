@@ -89,6 +89,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             guard let self else { return }
             let project = monitor.store.sessions[p.request.sessionId]?.project ?? SessionStore.projectName(p.request.cwd)
             monitor.askedPermission(p.request)
+            p.onReply = { [weak self] in self?.monitor.permissionAnswered(p.request, $0) }
             notifier.ask(p, project: project)
         }
         monitor.isAwaitingPermission = { [weak self] in self?.permissions.hasPending(session: $0) ?? false }

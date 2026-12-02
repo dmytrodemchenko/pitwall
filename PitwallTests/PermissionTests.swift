@@ -24,7 +24,7 @@ final class PermissionTests: XCTestCase {
     func testParseAndSummary() throws {
         let r = try XCTUnwrap(PermissionRequest.parse(Data(line.utf8)))
         XCTAssertEqual(r, PermissionRequest(sessionId: "s1", toolName: "Bash", summary: "rm -rf build (+1 more line)",
-                                            isComplete: false, cwd: "/x/proj"))
+                                            isComplete: false, cwd: "/x/proj", command: "rm -rf build\nls"))
         XCTAssertEqual(PermissionRequest.summarize(["file_path": "/a/b.swift", "content": "x"]).text, "/a/b.swift")
         XCTAssertEqual(PermissionRequest.summarize(["url": "https://example.com"]).text, "https://example.com")
         XCTAssertEqual(PermissionRequest.summarize([:]).text, "")
@@ -51,6 +51,15 @@ final class PermissionTests: XCTestCase {
         XCTAssertEqual(s.text, "rm -rf build")
         XCTAssertTrue(s.isComplete)
         XCTAssertEqual(Notifier.category(for: request(s)), Notifier.permissionCategory)
+    }
+
+    func testInputThatIsNotAnObjectOrHasInvisibleCharactersOffersDenyOnly() throws {
+        let odd = #"{"session_id":"s","tool_name":"X","tool_input":"rm -rf ~"}"#
+        XCTAssertFalse(try XCTUnwrap(PermissionRequest.parse(Data(odd.utf8))).isComplete)
+        for command in ["ls \u{202E}fr- mr", "ls\u{200B} -la", "echo ok\rrm -rf ~", "ls \u{1B}[8m-la"] {
+            XCTAssertFalse(PermissionRequest.summarize(["command": command]).isComplete, command)
+        }
+        XCTAssertTrue(PermissionRequest.summarize(["command": "grep -n\tx a.txt"]).isComplete)
     }
 
     /// Allow only when the notification shows every argument: an edit's new text or a second query field could hide anything.
