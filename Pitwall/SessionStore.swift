@@ -23,6 +23,8 @@ struct Session: Identifiable, Equatable {
     var gateRuns: [String: GateRun] = [:]
     var action: ToolAction?
     var actionRunning = false
+    /// Tool calls started and not finished, subagents' included; an Agent call itself isn't counted (its tools are).
+    var toolsRunning = 0
     var todos: [Todo] = []
     var isEnded = false
     var pid: Int32?
@@ -40,6 +42,7 @@ struct Session: Identifiable, Equatable {
 final class SessionStore {
     static let timeout: TimeInterval = 30 * 60
     static let retention: TimeInterval = 24 * 3600
+    static let agentTools: Set = ["Agent", "Task"]
 
     private(set) var sessions: [String: Session] = [:]
     @ObservationIgnored var verifierPattern: () -> String = { Verifier.pattern() }
@@ -88,9 +91,11 @@ final class SessionStore {
         case "UserPromptSubmit":
             s.activity = .running
             s.turnStartedAt = e.timestamp
+            s.toolsRunning = 0
         case "PostToolUse":
             s.activity = .running
             s.actionRunning = false
+            if !SessionStore.agentTools.contains(e.toolName ?? "") { s.toolsRunning = max(0, s.toolsRunning - 1) }
         case "SubagentStop":
             s.activity = .running
             if let agent = e.subagentType, s.gateRuns[agent]?.end == nil {
@@ -101,6 +106,7 @@ final class SessionStore {
             if let tool = e.toolName {
                 s.action = ToolAction.describe(tool: tool, detail: e.toolDetail, subagent: e.subagentType, cwd: s.folder ?? e.cwd)
                 s.actionRunning = true
+                if !SessionStore.agentTools.contains(tool) { s.toolsRunning += 1 }
             }
             if let agent = GateRun.working(e) {
                 if !s.agents.contains(agent) { s.agents.append(agent) }
@@ -118,6 +124,7 @@ final class SessionStore {
             s.activity = .idle
             s.actionRunning = false
             s.turnStartedAt = nil
+            s.toolsRunning = 0
         case "SessionEnd":
             s.isEnded = true
         default:

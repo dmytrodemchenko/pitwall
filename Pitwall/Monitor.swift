@@ -22,6 +22,11 @@ final class Monitor {
     static let finishedKey = "finishedAlertMinutes", defaultFinishedMinutes = 2.0
     var finishedMinutes: () -> Double = { UserDefaults.standard.object(forKey: Monitor.finishedKey) as? Double ?? Monitor.defaultFinishedMinutes }
     private var finished = Set<String>()
+    static let stallKey = "stallAlertMinutes", defaultStallMinutes = 10.0
+    var stallMinutes: () -> Double = { UserDefaults.standard.object(forKey: Monitor.stallKey) as? Double ?? Monitor.defaultStallMinutes }
+    private var stallWarned: [String: Date] = [:]
+    /// Destructive commands someone was asked about (session → reasons): no "ran a destructive command" after an Allow.
+    private var askedDestructive: [String: Set<String>] = [:]
     private var loops = LoopDetector()
     private var collisions = CollisionDetector()
     private var cacheWarned: [String: Date] = [:]
@@ -46,7 +51,10 @@ final class Monitor {
             MainActor.assumeIsolated { self?.ingest(live: true) }
         }
         expiryTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.expire() }
+            MainActor.assumeIsolated {
+                self?.expire()
+                self?.checkStalls(now: Date()) // not at launch, before the alerts are wired: the first tick reports those
+            }
         }
     }
 
@@ -80,6 +88,12 @@ final class Monitor {
                let folder = store.sessions[e.sessionId]?.folder {
                 git.refresh(folder)
             }
+            // After it ran without asking (allowlist, auto mode): one that asked was flagged then (Deny only).
+            if live, e.hookEventName == "PostToolUse", e.toolName == "Bash",
+               let d = e.toolDetail.flatMap({ Destructive.reason($0, cwd: e.cwd) }),
+               askedDestructive[e.sessionId]?.remove(d) == nil {
+                onSessionAlert("\(store.sessions[e.sessionId]?.project ?? "Claude") ran a destructive command: \(d)", e.sessionId)
+            }
             if live, !(e.hookEventName == "Notification" && isAwaitingPermission(e.sessionId)),
                !(e.notificationType == "idle_prompt" && finished.contains(e.sessionId)),
                let message = Self.alert(for: e, project: store.sessions[e.sessionId]?.project ?? "Claude",
@@ -110,8 +124,54 @@ final class Monitor {
             collisions.forget(id)
             cacheWarned[id] = nil
             finished.remove(id)
+            stallWarned[id] = nil
+            askedDestructive[id] = nil
         }
         checkCaches(now: Date())
+    }
+
+    func askedPermission(_ request: PermissionRequest) {
+        if let d = request.destructive { askedDestructive[request.sessionId, default: []].insert(d) }
+    }
+
+    /// "storefront may be stuck: no activity for 10 min": running, no tool in flight (a long build is fine), and neither
+    /// the event log nor a transcript (the session's or a subagent's) has changed. Once per silence. Esc sends no Stop:
+    /// an interrupted turn isn't stuck. Runs on the minute timer; a transcript is only looked at once the log is quiet.
+    /// ponytail: a reply that takes longer than the limit to write (a huge file) looks stuck too; the default is 10 min.
+    func checkStalls(now: Date) {
+        let limit = stallMinutes() * 60
+        guard limit > 0 else { return }
+        for s in store.activeSessions where s.activity == .running && s.toolsRunning == 0 && stallWarned[s.id] != s.lastEventAt
+            && now.timeIntervalSince(s.lastEventAt) >= limit {
+            let written = s.transcriptPath.flatMap(Self.lastWrite) ?? .distantPast
+            guard now.timeIntervalSince(max(s.lastEventAt, written)) >= limit, !isFrontmost(s.terminalApp) else { continue }
+            stallWarned[s.id] = s.lastEventAt
+            if let path = s.transcriptPath, Self.wasInterrupted(Self.tail(path)) { continue }
+            let quiet = now.timeIntervalSince(max(s.lastEventAt, written))
+            onSessionAlert("\(s.project) may be stuck: no activity for \(Int(quiet / 60)) min", s.id)
+        }
+    }
+
+    /// The newest write to the transcript or its subagents' (`<transcript>/subagents/agent-*.jsonl`).
+    nonisolated static func lastWrite(_ path: String) -> Date? {
+        let fm = FileManager.default, modified = { (p: String) in (try? fm.attributesOfItem(atPath: p))?[.modificationDate] as? Date }
+        let subagents = (path as NSString).deletingPathExtension + "/subagents"
+        let files = ((try? fm.contentsOfDirectory(atPath: subagents)) ?? []).map { subagents + "/" + $0 }
+        return ([path] + files).compactMap(modified).max()
+    }
+
+    nonisolated static func tail(_ path: String) -> String {
+        guard let handle = FileHandle(forReadingAtPath: path) else { return "" }
+        defer { try? handle.close() }
+        let end = (try? handle.seekToEnd()) ?? 0
+        try? handle.seek(toOffset: end > 16_384 ? end - 16_384 : 0)
+        return String(decoding: (try? handle.readToEnd()) ?? Data(), as: UTF8.self)
+    }
+
+    /// The last message in the transcript is Claude Code's "[Request interrupted by user]".
+    nonisolated static func wasInterrupted(_ tail: String) -> Bool {
+        let last = tail.split(whereSeparator: \.isNewline).last { $0.contains(#""type":"user""#) || $0.contains(#""type":"assistant""#) }
+        return last?.contains("[Request interrupted by user") ?? false
     }
 
     func checkCaches(now: Date) {

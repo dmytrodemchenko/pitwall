@@ -16,6 +16,7 @@ struct SettingsView: View {
     @AppStorage(Verifier.patternKey) private var failPattern = Verifier.defaultPattern
     @AppStorage(GateRun.limitKey) private var gateLimit = GateRun.defaultLimitMinutes
     @AppStorage(Monitor.finishedKey) private var finishedMinutes = Monitor.defaultFinishedMinutes
+    @AppStorage(Monitor.stallKey) private var stallMinutes = Monitor.defaultStallMinutes
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -59,6 +60,12 @@ struct SettingsView: View {
                                             : "Don't notify when a turn finishes",
                         value: $finishedMinutes, in: 0...60)
                 Text("With the time, cost and tasks. Not while the session's terminal is in front. Click any session notification to bring its terminal forward.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Stepper(stallMinutes > 0 ? "Notify when a session goes silent for \(Int(stallMinutes)) min"
+                                         : "Don't notify when a session looks stuck",
+                        value: $stallMinutes, in: 0...25) // a session with no events for 30 min counts as ended
+                Text("Not while a tool runs (a long build or test is fine). Esc or a new message usually gets it going again.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
