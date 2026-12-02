@@ -10,13 +10,16 @@ struct PermissionRequest: Equatable {
     let summary: String
     let isComplete: Bool
     let cwd: String?
+    /// A Bash command that throws away work ("git reset --hard"): Deny only.
+    var destructive: String? = nil
 
     static func parse(_ line: Data) -> PermissionRequest? {
         guard let json = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
               let session = json["session_id"] as? String, let tool = json["tool_name"] as? String else { return nil }
-        let (summary, isComplete) = summarize(json["tool_input"] as? [String: Any] ?? [:])
-        return PermissionRequest(sessionId: session, toolName: tool, summary: summary, isComplete: isComplete,
-                                 cwd: json["cwd"] as? String)
+        let input = json["tool_input"] as? [String: Any] ?? [:], cwd = json["cwd"] as? String
+        let (summary, isComplete) = summarize(input)
+        return PermissionRequest(sessionId: session, toolName: tool, summary: summary, isComplete: isComplete, cwd: cwd,
+                                 destructive: tool == "Bash" ? (input["command"] as? String).flatMap { Destructive.reason($0, cwd: cwd) } : nil)
     }
 
     static func summarize(_ input: [String: Any]) -> (text: String, isComplete: Bool) {

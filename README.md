@@ -58,6 +58,7 @@ session needs input, loops, or is about to get more expensive.
   failures. The alert shows what the loop has cost so far and has a Stop button.
 - The prompt cache of an idle session is about to expire, with the extra cost of answering after that.
 - Two sessions are editing the same file.
+- A session has been silent for 10 minutes while running (it may be stuck), or it ran a command that throws work away.
 - The context window is nearly full, or the budget is nearly spent.
 
 **Analytics (last 7 days)**
@@ -161,6 +162,8 @@ macOS asks for Automation permission the first time Pitwall controls a terminal.
 | *storefront needs your permission: Running npm test* | A session is waiting for a permission in the terminal. |
 | *storefront is waiting for your reply* | A session has been waiting for your next message for a minute (not after a "finished" notification). |
 | *storefront: allow Bash?* | Claude Code asks for a permission. Allow and Deny buttons. |
+| *storefront may be stuck: no activity for 10 min* | A running session has sent nothing for 10 min and isn't running a tool or interrupted (Settings > Notifications). |
+| *storefront ran a destructive command: git reset --hard* | A command that discards uncommitted changes, a stash or a branch, force-pushes, or deletes `.git`, the home folder or files outside the project. |
 | *storefront: verifier failed* | The verifier subagent reports a failure. |
 | *storefront: developer is looping, $3.20 in 10 min* | An agent repeats itself without progress. Stop button. |
 | *storefront: prompt cache expires in 2 min* | An idle session's cache is about to expire. |
@@ -180,6 +183,8 @@ screen until you click them.
   then asks in the terminal as usual.
 - Allow requires an unlocked Mac.
 - If the command is too long to show in full, the notification offers Deny only. Use the terminal to allow it.
+- A command that throws work away (`git reset --hard`, `git clean -f`, `git push --force`, `rm -r` outside the
+  project, …) also gets Deny only, and the notification says why.
 
 ### Loop alerts
 

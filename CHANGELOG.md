@@ -2,6 +2,11 @@
 
 Versions come from git tags (`v1.2` → 1.2); the build number is the commit count (`scripts/release.sh`).
 
+## Unreleased
+
+- "storefront may be stuck: no activity for 10 min" when a running session sends nothing (no hook event, no transcript write) while no tool is running and the turn wasn't interrupted with Esc. Settings > Notifications (0 turns it off).
+- Commands that throw work away (`git reset --hard`, `git clean -f`, `git checkout -- …`, `git push --force`, `git stash drop`, `git branch -D`, `rm -r` of `.git`, the home folder or anything outside the project): their permission notification offers Deny only and says why, and "storefront ran a destructive command: …" when one runs without asking (allowlist, auto mode).
+
 ## 1.7
 
 - A verifier that ends without naming itself (Claude Code sends an empty agent type for some foreground agents) now still turns the card red, sends the "verifier failed" alert and counts in Analytics.

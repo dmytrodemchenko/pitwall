@@ -60,7 +60,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         let content = UNMutableNotificationContent()
         content.title = "\(project): allow \(p.request.toolName)?"
         content.body = p.request.summary.isEmpty ? "Claude Code wants to use \(p.request.toolName)." : p.request.summary
-        if !p.request.isComplete { content.body += "\nTo allow it, use the terminal: it shows all of it." }
+        if let d = p.request.destructive {
+            content.body += "\nThis throws work away (\(d)). To allow it, use the terminal."
+        } else if !p.request.isComplete {
+            content.body += "\nTo allow it, use the terminal: it shows all of it."
+        }
         content.sound = .default
         content.categoryIdentifier = Self.category(for: p.request)
         pending[p.id] = p
@@ -121,7 +125,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     }
 
     nonisolated static func category(for request: PermissionRequest) -> String {
-        request.isComplete ? permissionCategory : denyOnlyCategory
+        request.isComplete && request.destructive == nil ? permissionCategory : denyOnlyCategory
     }
 
     nonisolated static func decision(for action: String) -> PermissionDecision? {
